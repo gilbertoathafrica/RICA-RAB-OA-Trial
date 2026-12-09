@@ -304,7 +304,7 @@ $('dataForm').addEventListener('submit', async e => {
     fillTrt();               // refresh progress counts, keep the same treatment selected
     $('rep').value = '';
     resetConfirm();
-    showStatus(`Saved ✔ ${row.id} → file "${data.spreadsheet}", tab "${data.tab}", row ${data.row}, cells ${(data.cells || []).join(', ')}`, 'success');
+    showStatus(`Saved ✔ ${row.id}`, 'success');
   } catch (err) {
     showStatus('Not saved: ' + err.message, 'error');
   } finally {
