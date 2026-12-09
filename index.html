@@ -80,7 +80,7 @@
 
 <script>
 // ▼▼▼ Paste your Apps Script Web App URL here (ends with /exec) ▼▼▼
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxDGLdskFsDauc_0mCHd8mGrJyo6uMBQj1i_4DNEVDOkXDV2_V06kc-6AwqZn0_KFjSFQ/exec';
+const SCRIPT_URL = 'https://script.google.com/a/macros/oathafrica.com/s/AKfycbxUECcBA0bPr3n9sLIg2k5sbWfbUxnsu9VC3ZIPQJMXpWEGj02F1nTKLwXHtnoo1OX3/exec';
 
 let config = null;   // crops, fields, sites from Apps Script
 let rows = [];       // records of the selected crop (all sites)
@@ -255,6 +255,10 @@ function renderFields() {
       if (f.step !== undefined) input.step = f.step;
       if (f.min  !== undefined) input.min  = f.min;
       if (f.type === 'number') input.inputMode = 'decimal';
+      if (f.type === 'date') {               // no future dates
+        const d = new Date();
+        input.max = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      }
     }
     input.name = f.name;
     input.required = !!f.required;
@@ -300,7 +304,7 @@ $('dataForm').addEventListener('submit', async e => {
     fillTrt();               // refresh progress counts, keep the same treatment selected
     $('rep').value = '';
     resetConfirm();
-    showStatus(`Saved ✔ ${crop.name} — ${row.id} updated (sheet row ${data.row}).`, 'success');
+    showStatus(`Saved ✔ ${row.id} → file "${data.spreadsheet}", tab "${data.tab}", row ${data.row}, cells ${(data.cells || []).join(', ')}`, 'success');
   } catch (err) {
     showStatus('Not saved: ' + err.message, 'error');
   } finally {
