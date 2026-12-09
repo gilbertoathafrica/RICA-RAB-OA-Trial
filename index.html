@@ -267,6 +267,15 @@ function renderFields() {
     }
     box.appendChild(label);
   });
+
+  // Show a field only when its condition is met (e.g. severity only if incidence = Yes)
+  const applyShowIf = () => crop.fields.filter(f => f.showIf).forEach(f => {
+    const ctrl = $('dataForm').elements[f.showIf.field];
+    const on = !!ctrl && ctrl.value === f.showIf.equals;
+    $('dataForm').elements[f.name].closest('label').classList.toggle('hidden', !on);
+  });
+  box.onchange = applyShowIf;
+  applyShowIf();
 }
 
 $('dataForm').addEventListener('submit', async e => {
@@ -275,8 +284,9 @@ $('dataForm').addEventListener('submit', async e => {
   const values = {};
   for (const f of crop.fields) {
     const el = $('dataForm').elements[f.name];
-    const v = el.value.trim();
-    if (f.required && !v) { showStatus(`"${f.label}" is required.`, 'error'); el.focus(); return; }
+    const hidden = el.closest('label').classList.contains('hidden');
+    const v = hidden ? '' : el.value.trim();
+    if (f.required && !hidden && !v) { showStatus(`"${f.label}" is required.`, 'error'); el.focus(); return; }
     values[f.name] = v;
   }
 
