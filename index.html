@@ -32,6 +32,11 @@
   .status.info { background:#e3f2fd; color:#0d47a1; }
   .status.success { background:var(--green-light); color:#1b5e20; }
   .status.error { background:#ffebee; color:#b71c1c; }
+  .counts { margin-bottom:12px; padding:12px; border:1px solid var(--border); border-radius:8px; background:#fafbfa; }
+  .counts-title { font-weight:600; font-size:.9rem; margin-bottom:8px; }
+  .counts-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .counts-grid label { margin-bottom:0; font-weight:500; }
+  .counts-total { margin-top:10px; font-weight:600; color:var(--green); }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -80,7 +85,7 @@
 
 <script>
 // ▼▼▼ Paste your Apps Script Web App URL here (ends with /exec) ▼▼▼
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxDGLdskFsDauc_0mCHd8mGrJyo6uMBQj1i_4DNEVDOkXDV2_V06kc-6AwqZn0_KFjSFQ/exec';
+const SCRIPT_URL = 'https://script.google.com/a/macros/oathafrica.com/s/AKfycbxUECcBA0bPr3n9sLIg2k5sbWfbUxnsu9VC3ZIPQJMXpWEGj02F1nTKLwXHtnoo1OX3/exec';
 
 let config = null;   // crops, fields, sites from Apps Script
 let rows = [];       // records of the selected crop (all sites)
@@ -226,56 +231,98 @@ $('confirmed').addEventListener('change', () => {
 function currentCrop() { return config.crops.find(c => c.name === $('crop').value); }
 function currentRow()  { return rows.find(x => x.id === $('rep').value); }
 
+// "Minor: 1, Major: 2" <-> { Minor: '1', Major: '2' }
+function parseCounts(text) {
+  const out = {};
+  String(text || '').replace(/([A-Za-z]+)\s*:\s*(\d+)/g, (_, k, n) => { out[k] = n; });
+  return out;
+}
+function countsText(f, counts) {
+  return f.options.filter(o => Number(counts[o]) > 0).map(o => `${o}: ${Number(counts[o])}`).join(', ');
+}
+const wrapOf = name => $('fields').querySelector(`[data-field="${CSS.escape(name)}"]`);
+const isHidden = name => wrapOf(name).classList.contains('hidden');
+
 function renderFields() {
   const crop = currentCrop(), row = currentRow();
   const box = $('fields');
   box.innerHTML = '';
   crop.fields.forEach(f => {
-    const label = document.createElement('label');
-    label.append(f.label + ' ');
-    if (f.required) { const s = document.createElement('span'); s.className = 'req'; s.textContent = '*'; label.append(s); }
+    const existing = row.current[f.name] || '';
+    const wrap = document.createElement(f.type === 'counts' ? 'div' : 'label');
+    wrap.dataset.field = f.name;
+    if (f.type === 'counts') wrap.className = 'counts';
+    const title = document.createElement(f.type === 'counts' ? 'div' : 'span');
+    if (f.type === 'counts') title.className = 'counts-title';
+    title.append(f.label + ' ');
+    if (f.required) { const s = document.createElement('span'); s.className = 'req'; s.textContent = '*'; title.append(s); }
+    wrap.appendChild(title);
 
-    let input;
-    if (f.type === 'select') {
-      input = document.createElement('select');
-      input.add(new Option('— Select —', ''));
-      f.options.forEach(o => input.add(new Option(o, o)));
-    } else if (f.type === 'textarea') {
-      input = document.createElement('textarea');
+    if (f.type === 'counts') {
+      // One number box per severity level; the total is calculated automatically
+      const prev = parseCounts(existing);
+      const grid = document.createElement('div');
+      grid.className = 'counts-grid';
+      f.options.forEach(o => {
+        const l = document.createElement('label');
+        l.textContent = o;
+        const inp = document.createElement('input');
+        inp.type = 'number'; inp.min = 0; inp.step = 1; inp.inputMode = 'numeric';
+        inp.placeholder = '0';
+        inp.dataset.count = o;
+        inp.value = prev[o] || '';
+        l.appendChild(inp);
+        grid.appendChild(l);
+      });
+      wrap.appendChild(grid);
+      const total = document.createElement('div');
+      total.className = 'counts-total';
+      const updateTotal = () => {
+        const sum = [...grid.querySelectorAll('input')].reduce((s, i) => s + (Number(i.value) || 0), 0);
+        total.textContent = 'Total affected plants: ' + sum;
+      };
+      grid.addEventListener('input', updateTotal);
+      updateTotal();
+      wrap.appendChild(total);
     } else {
-      input = document.createElement('input');
-      input.type = f.type || 'text';
-      if (f.step !== undefined) input.step = f.step;
-      if (f.min  !== undefined) input.min  = f.min;
-      if (f.type === 'number') input.inputMode = 'decimal';
-      if (f.type === 'date') {               // no future dates
-        const d = new Date();
-        input.max = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      let input;
+      if (f.type === 'select') {
+        input = document.createElement('select');
+        input.add(new Option('— Select —', ''));
+        f.options.forEach(o => input.add(new Option(o, o)));
+      } else if (f.type === 'textarea') {
+        input = document.createElement('textarea');
+      } else {
+        input = document.createElement('input');
+        input.type = f.type || 'text';
+        if (f.step !== undefined) input.step = f.step;
+        if (f.min  !== undefined) input.min  = f.min;
+        if (f.type === 'number') input.inputMode = 'decimal';
+        if (f.type === 'date') {               // no future dates
+          const d = new Date();
+          input.max = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+        }
+      }
+      input.name = f.name;
+      input.required = !!f.required;
+      input.value = existing;
+      wrap.appendChild(input);
+      if (existing) {
+        const note = document.createElement('div');
+        note.className = 'current';
+        note.textContent = 'Already in sheet: ' + existing + ' (changing it will overwrite)';
+        wrap.appendChild(note);
       }
     }
-    input.name = f.name;
-    input.required = !!f.required;
-    const existing = row.current[f.name] || '';
-    input.value = existing;
-    label.appendChild(input);
-
-    if (existing) {
-      const note = document.createElement('div');
-      note.className = 'current';
-      note.textContent = 'Already in sheet: ' + existing + ' (changing it will overwrite)';
-      label.appendChild(note);
-    }
-    box.appendChild(label);
+    box.appendChild(wrap);
   });
 
   // Show a field only when its condition is met (e.g. severity only if incidence = Yes)
-  // Fields are checked in order, so a chain works: incidence -> severity -> number affected
   const applyShowIf = () => crop.fields.filter(f => f.showIf).forEach(f => {
     const ctrl = $('dataForm').elements[f.showIf.field];
-    const ctrlVisible = !!ctrl && !ctrl.closest('label').classList.contains('hidden');
-    const val = ctrlVisible ? ctrl.value : '';
+    const val = (ctrl && !isHidden(f.showIf.field)) ? ctrl.value : '';
     const on = f.showIf.notEmpty ? val !== '' : val === f.showIf.equals;
-    $('dataForm').elements[f.name].closest('label').classList.toggle('hidden', !on);
+    wrapOf(f.name).classList.toggle('hidden', !on);
   });
   box.onchange = applyShowIf;
   applyShowIf();
@@ -286,8 +333,22 @@ $('dataForm').addEventListener('submit', async e => {
   const crop = currentCrop(), row = currentRow();
   const values = {};
   for (const f of crop.fields) {
+    const hidden = isHidden(f.name);
+    if (f.type === 'counts') {
+      const counts = {};
+      wrapOf(f.name).querySelectorAll('input[data-count]').forEach(i => {
+        counts[i.dataset.count] = hidden ? '' : i.value.trim();
+      });
+      const total = Object.values(counts).reduce((s, v) => s + (Number(v) || 0), 0);
+      if (f.required && !hidden && total === 0) {
+        showStatus('Enter the number of affected plants for at least one severity level.', 'error');
+        wrapOf(f.name).querySelector('input').focus();
+        return;
+      }
+      values[f.name] = counts;
+      continue;
+    }
     const el = $('dataForm').elements[f.name];
-    const hidden = el.closest('label').classList.contains('hidden');
     const v = hidden ? '' : el.value.trim();
     if (f.required && !hidden && !v) { showStatus(`"${f.label}" is required.`, 'error'); el.focus(); return; }
     values[f.name] = v;
@@ -304,10 +365,12 @@ $('dataForm').addEventListener('submit', async e => {
     const data = await res.json();
     if (!data.ok) throw new Error(data.error);
 
-    // update local copy so the list shows the new "filled" count
-    Object.assign(row.current, values);
+    // update local copy so a re-opened record shows what was saved
+    crop.fields.forEach(f => {
+      row.current[f.name] = f.type === 'counts' ? countsText(f, values[f.name]) : values[f.name];
+    });
     row.filled = crop.fields.filter(f => row.current[f.name]).length;
-    fillTrt();               // refresh progress counts, keep the same treatment selected
+    fillTrt();               // keep the same treatment selected
     $('rep').value = '';
     resetConfirm();
     showStatus(`Saved ✔ ${row.id}`, 'success');
