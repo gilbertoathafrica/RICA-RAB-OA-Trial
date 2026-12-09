@@ -169,11 +169,7 @@ function fillTrt() {
   sel.add(new Option('— Select treatment —', ''));
   const list = siteRows();
   const trts = [...new Set(list.map(r => part(r, 'Trt')))].sort(natural);
-  trts.forEach(t => {
-    const reps = list.filter(r => part(r, 'Trt') === t);
-    const done = reps.filter(r => r.filled === r.total).length;
-    sel.add(new Option(`${t}  (${done}/${reps.length} reps complete)`, t));
-  });
+  trts.forEach(t => sel.add(new Option(t, t)));
   if (trts.includes(keep)) sel.value = keep;
   fillRep();
 }
@@ -189,10 +185,7 @@ function fillRep() {
   siteRows()
     .filter(r => part(r, 'Trt') === trt)
     .sort((a, b) => natural(part(a, 'Rep'), part(b, 'Rep')))
-    .forEach(r => {
-      const status = r.filled === r.total ? '  ✔ complete' : `  (${r.filled}/${r.total} filled)`;
-      sel.add(new Option(part(r, 'Rep') + status, r.id));
-    });
+    .forEach(r => sel.add(new Option(part(r, 'Rep'), r.id)));
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
 }
 
