@@ -37,7 +37,7 @@
 </head>
 <body>
 <main>
-  <h1>RICA-RAB-OA-Trial Data Collection</h1>
+  <h1>Trial Data Collection</h1>
   <p class="sub">Find an existing record, confirm it, then fill in the missing information.</p>
 
   <div id="status" class="status hidden"></div>
@@ -103,7 +103,7 @@ async function apiGet(params) {
   return data;
 }
 
-// Row IDs come from Apps Script as "Site | Rep | Trt" (order of ID_COLUMN)
+// Row IDs come from Apps Script as "Site | Trt | Rep" (order of ID_COLUMN)
 const SEP = ' | ';
 const part = (r, col) => r.id.split(SEP)[config.idColumn.indexOf(col)] || '';
 const norm = s => String(s || '').trim().toLowerCase();
@@ -269,9 +269,12 @@ function renderFields() {
   });
 
   // Show a field only when its condition is met (e.g. severity only if incidence = Yes)
+  // Fields are checked in order, so a chain works: incidence -> severity -> number affected
   const applyShowIf = () => crop.fields.filter(f => f.showIf).forEach(f => {
     const ctrl = $('dataForm').elements[f.showIf.field];
-    const on = !!ctrl && ctrl.value === f.showIf.equals;
+    const ctrlVisible = !!ctrl && !ctrl.closest('label').classList.contains('hidden');
+    const val = ctrlVisible ? ctrl.value : '';
+    const on = f.showIf.notEmpty ? val !== '' : val === f.showIf.equals;
     $('dataForm').elements[f.name].closest('label').classList.toggle('hidden', !on);
   });
   box.onchange = applyShowIf;
