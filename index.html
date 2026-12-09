@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RICA-RAB-OA-Trial Data Collection</title>
+<title>Trial Data Collection</title>
 <style>
   :root { --green:#2e7d32; --green-light:#e8f5e9; --border:#d0d7de; --text:#1f2328; --muted:#656d76; }
   * { box-sizing: border-box; }
@@ -37,25 +37,30 @@
 </head>
 <body>
 <main>
-  <h1>RICA-RAB-OA-Trial Data Collection</h1>
-  <p class="sub">Find an existing record, confirm it, then fill in the required information.</p>
+  <h1>Trial Data Collection</h1>
+  <p class="sub">Find an existing record, confirm it, then fill in the missing information.</p>
 
   <div id="status" class="status hidden"></div>
 
+  <!-- STEP 1 -->
   <section class="card">
-    <h2><span class="num">1</span> Crop</h2>
+    <h2><span class="num">1</span> Site &amp; crop</h2>
+    <label>Site <span class="req">*</span>
+      <select id="site"><option value="">Loading…</option></select>
+    </label>
     <label>Crop <span class="req">*</span>
       <select id="crop"><option value="">Loading…</option></select>
     </label>
   </section>
 
+  <!-- STEP 2 -->
   <section class="card hidden" id="step2">
     <h2><span class="num">2</span> Find &amp; confirm the record</h2>
-    <label>Replication <span class="req">*</span>
-      <select id="rep"></select>
-    </label>
     <label>Treatment <span class="req">*</span>
-      <select id="trt" disabled></select>
+      <select id="trt"></select>
+    </label>
+    <label>Replication <span class="req">*</span>
+      <select id="rep" disabled></select>
     </label>
     <div id="confirmBox" class="confirm hidden"></div>
     <label class="check hidden" id="confirmLabel">
@@ -63,8 +68,9 @@
     </label>
   </section>
 
+  <!-- STEP 3 -->
   <section class="card hidden" id="step3">
-    <h2><span class="num">3</span> Fill in the data</h2>
+    <h2><span class="num">3</span> Fill in the missing data</h2>
     <form id="dataForm" novalidate>
       <div id="fields"></div>
       <button type="submit" id="submitBtn">Submit</button>
@@ -73,11 +79,12 @@
 </main>
 
 <script>
-// ▼▼▼ Apps Script Web App URL here (ends with /exec) ▼▼▼
-const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxDGLdskFsDauc_0mCHd8mGrJyo6uMBQj1i_4DNEVDOkXDV2_V06kc-6AwqZn0_KFjSFQ/exec';
+// ▼▼▼ Paste your Apps Script Web App URL here (ends with /exec) ▼▼▼
+const SCRIPT_URL = 'https://script.google.com/a/macros/oathafrica.com/s/AKfycbxUECcBA0bPr3n9sLIg2k5sbWfbUxnsu9VC3ZIPQJMXpWEGj02F1nTKLwXHtnoo1OX3/exec';
 
-let config = null;  
-let rows = []; 
+let config = null;   // crops, fields, sites from Apps Script
+let rows = [];       // records of the selected crop (all sites)
+let loadedCrop = ''; // which crop "rows" belongs to
 const $ = id => document.getElementById(id);
 
 function showStatus(msg, type) {
@@ -96,66 +103,96 @@ async function apiGet(params) {
   return data;
 }
 
-// ---------- load crops ----------
+// Row IDs come from Apps Script as "Site | Rep | Trt" (order of ID_COLUMN)
+const SEP = ' | ';
+const part = (r, col) => r.id.split(SEP)[config.idColumn.indexOf(col)] || '';
+const norm = s => String(s || '').trim().toLowerCase();
+const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true }); // T2 before T10
+
+// ---------- Step 1: Site + Crop ----------
 async function init() {
   try {
     config = await apiGet({ action: 'config' });
-    const sel = $('crop');
-    sel.innerHTML = '';
-    sel.add(new Option('— Select crop —', ''));
-    config.crops.forEach(c => sel.add(new Option(c.name, c.name)));
+    const site = $('site');
+    site.innerHTML = '';
+    site.add(new Option('— Select site —', ''));
+    (config.sites || []).forEach(s => site.add(new Option(s, s)));
+
+    const crop = $('crop');
+    crop.innerHTML = '';
+    crop.add(new Option('— Select crop —', ''));
+    config.crops.forEach(c => crop.add(new Option(c.name, c.name)));
   } catch (err) {
     showStatus('Could not load the form setup: ' + err.message, 'error');
   }
 }
 
-$('crop').addEventListener('change', async () => {
+async function onSiteOrCropChange() {
   hideStatus();
-  show('step2', false); show('step3', false);
-  const crop = $('crop').value;
-  if (!crop) return;
-  showStatus('Loading ' + crop + ' records…', 'info');
-  try {
-    rows = (await apiGet({ action: 'rows', crop })).rows;
-    $('trt').value = '';
-    fillRep();
-    resetConfirm();
-    show('step2', true);
-    hideStatus();
-  } catch (err) {
-    showStatus('Could not load records: ' + err.message, 'error');
+  resetConfirm();
+  show('step2', false);
+  const site = $('site').value, crop = $('crop').value;
+  if (!site || !crop) return;
+
+  if (loadedCrop !== crop) {
+    showStatus('Loading ' + crop + ' records…', 'info');
+    try {
+      rows = (await apiGet({ action: 'rows', crop })).rows;
+      loadedCrop = crop;
+      hideStatus();
+    } catch (err) {
+      showStatus('Could not load records: ' + err.message, 'error');
+      return;
+    }
   }
-});
-
-// ---------- choose Replication + Treatment ----------
-const SEP = ' | ';
-const repOf = r => r.id.split(SEP)[0];
-const trtOf = r => r.id.split(SEP)[1];
-const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true }); // R2 before R10
-
-function fillRep() {
-  const sel = $('rep');
-  sel.innerHTML = '';
-  const reps = [...new Set(rows.map(repOf))].sort(natural);
-  sel.add(new Option(reps.length ? '— Select replication —' : 'No records found', ''));
-  reps.forEach(v => sel.add(new Option(v, v)));
+  if (!siteRows().length) {
+    showStatus(`No ${crop} records found for ${site}.`, 'error');
+    return;
+  }
+  $('trt').value = '';
   fillTrt();
+  show('step2', true);
+}
+$('site').addEventListener('change', onSiteOrCropChange);
+$('crop').addEventListener('change', onSiteOrCropChange);
+
+function siteRows() {
+  const site = norm($('site').value);
+  return rows.filter(r => norm(part(r, 'Site')) === site);
 }
 
+// ---------- Step 2: Treatment, then Replication ----------
 function fillTrt() {
-  const rep = $('rep').value;
   const sel = $('trt');
   const keep = sel.value;
   sel.innerHTML = '';
-  sel.add(new Option(rep ? '— Select treatment —' : 'Select a replication first', ''));
-  sel.disabled = !rep;
-  if (!rep) return;
-  rows.filter(r => repOf(r) === rep)
-      .sort((a, b) => natural(trtOf(a), trtOf(b)))
-      .forEach(r => {
-        const status = r.filled === r.total ? '  ✔ complete' : `  (${r.filled}/${r.total} filled)`;
-        sel.add(new Option(trtOf(r) + status, r.id));
-      });
+  sel.add(new Option('— Select treatment —', ''));
+  const list = siteRows();
+  const trts = [...new Set(list.map(r => part(r, 'Trt')))].sort(natural);
+  trts.forEach(t => {
+    const reps = list.filter(r => part(r, 'Trt') === t);
+    const done = reps.filter(r => r.filled === r.total).length;
+    sel.add(new Option(`${t}  (${done}/${reps.length} reps complete)`, t));
+  });
+  if (trts.includes(keep)) sel.value = keep;
+  fillRep();
+}
+
+function fillRep() {
+  const trt = $('trt').value;
+  const sel = $('rep');
+  const keep = sel.value;
+  sel.innerHTML = '';
+  sel.add(new Option(trt ? '— Select replication —' : 'Select a treatment first', ''));
+  sel.disabled = !trt;
+  if (!trt) return;
+  siteRows()
+    .filter(r => part(r, 'Trt') === trt)
+    .sort((a, b) => natural(part(a, 'Rep'), part(b, 'Rep')))
+    .forEach(r => {
+      const status = r.filled === r.total ? '  ✔ complete' : `  (${r.filled}/${r.total} filled)`;
+      sel.add(new Option(part(r, 'Rep') + status, r.id));
+    });
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
 }
 
@@ -164,14 +201,14 @@ function resetConfirm() {
   show('confirmBox', false); show('confirmLabel', false); show('step3', false);
 }
 
-$('rep').addEventListener('change', () => {
+$('trt').addEventListener('change', () => {
   hideStatus();
   resetConfirm();
-  $('trt').value = '';
-  fillTrt();
+  $('rep').value = '';
+  fillRep();
 });
 
-$('trt').addEventListener('change', () => {
+$('rep').addEventListener('change', () => {
   hideStatus();
   resetConfirm();
   const r = currentRow();
@@ -192,9 +229,9 @@ $('confirmed').addEventListener('change', () => {
   else show('step3', false);
 });
 
-// ---------- crop-specific fields ----------
+// ---------- Step 3: crop-specific fields ----------
 function currentCrop() { return config.crops.find(c => c.name === $('crop').value); }
-function currentRow()  { return rows.find(x => x.id === $('trt').value); }
+function currentRow()  { return rows.find(x => x.id === $('rep').value); }
 
 function renderFields() {
   const crop = currentCrop(), row = currentRow();
@@ -260,10 +297,10 @@ $('dataForm').addEventListener('submit', async e => {
     // update local copy so the list shows the new "filled" count
     Object.assign(row.current, values);
     row.filled = crop.fields.filter(f => row.current[f.name]).length;
-    fillTrt();               // refresh "filled" counts, keep the same replication
-    $('trt').value = '';
+    fillTrt();               // refresh progress counts, keep the same treatment selected
+    $('rep').value = '';
     resetConfirm();
-    showStatus(`Saved ✔ ${crop.name} record ${row.id} updated (sheet row ${data.row}).`, 'success');
+    showStatus(`Saved ✔ ${crop.name} — ${row.id} updated (sheet row ${data.row}).`, 'success');
   } catch (err) {
     showStatus('Not saved: ' + err.message, 'error');
   } finally {
