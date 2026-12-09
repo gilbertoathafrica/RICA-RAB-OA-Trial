@@ -238,7 +238,7 @@ function parseCounts(text) {
   return out;
 }
 function countsText(f, counts) {
-  return f.options.filter(o => Number(counts[o]) > 0).map(o => `${o}: ${Number(counts[o])}`).join(', ');
+  return f.options.map(o => `${o}: ${Number(counts[o]) || 0}`).join(', ');
 }
 const wrapOf = name => $('fields').querySelector(`[data-field="${CSS.escape(name)}"]`);
 const isHidden = name => wrapOf(name).classList.contains('hidden');
